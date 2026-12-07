@@ -9,7 +9,7 @@
 *One database. Every typing module. Every genome geolocated. Every interface, web and terminal.*
 
 [![Live Site](https://img.shields.io/badge/🌐_Live_Site-saurus--db.org-d4af37?style=for-the-badge)](https://saurus-db.org/)
-[![Release](https://img.shields.io/badge/Release-v0.8.1-2ea043?style=for-the-badge)](https://github.com/bbeckley-hub/saurus/releases)
+[![Release](https://img.shields.io/badge/Release-v0.8.2-2ea043?style=for-the-badge)](https://github.com/bbeckley-hub/saurus/releases)
 [![Genomes](https://img.shields.io/badge/Genomes-134K-blue?style=for-the-badge)](https://saurus-db.org/)
 [![With Raw Reads](https://img.shields.io/badge/With_Raw_Reads-22,277-0ea5e9?style=for-the-badge)](https://saurus-db.org/)
 [![Modules](https://img.shields.io/badge/Modules-11-purple?style=for-the-badge)](https://saurus-db.org/)
