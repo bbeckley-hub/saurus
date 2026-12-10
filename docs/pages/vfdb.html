@@ -225,6 +225,18 @@ tbody tr:hover td { background: #f8fafc; }
     font-family: 'SF Mono', Monaco, monospace;
     font-weight: 700; color: var(--text); font-size: 0.88em;
 }
+.acc-link {
+    color: var(--navy); text-decoration: none;
+    border-bottom: 1px dotted #94a3b8; font-weight: 700;
+    font-family: 'SF Mono', Monaco, monospace; font-size: 0.9em;
+}
+.acc-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.ext-link {
+    color: #1e40af; text-decoration: none;
+    border-bottom: 1px dotted #94a3b8;
+    font-family: 'SF Mono', Monaco, monospace; font-size: 0.88em;
+}
+.ext-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .meta-cell { font-size: 0.85em; color: #475569; }
 .match-yes { color: #059669; font-weight: 800; font-size: 1.1em; text-align: center; }
 .match-no  { color: #cbd5e1; text-align: center; }
@@ -404,6 +416,7 @@ tbody tr:hover td { background: #f8fafc; }
                 <button class="export-btn" data-fmt="csv" disabled>⬇ CSV</button>
                 <button class="export-btn" data-fmt="json" disabled>⬇ JSON</button>
                 <button class="export-btn secondary" data-fmt="accessions" disabled>🧬 Accessions</button>
+                <button class="export-btn secondary" data-fmt="sra" disabled>📥 SRA Runs</button>
             </div>
         </div>
 
@@ -480,11 +493,30 @@ tbody tr:hover td { background: #f8fafc; }
                 and you have the genomes.
             </p>
 
+            <h3>Downloading genomes &amp; raw reads</h3>
+            <ul style="padding-left:24px;margin-bottom:14px;color:#475569;">
+                <li><strong>Genomes (bioinformaticians):</strong> export the accession list with
+                    <strong>🧬 Accessions</strong>, then run
+                    <code>datasets download genome accession --inputfile accessions.txt</code>
+                    from the NCBI Datasets command-line tools — or just click any accession
+                    in the results table to open its NCBI record.</li>
+                <li><strong>Raw reads — no tools to install:</strong>
+                    (1) export <strong>📥 SRA Runs</strong>;
+                    (2) open <a href="https://sra-explorer.info/" target="_blank" rel="noopener">SRA Explorer</a>
+                    and paste the run accession(s) (SRR…) into the search box, then
+                    <em>Add to collection</em>;
+                    (3) click <em>Bash script for downloading FastQ</em> and copy it;
+                    (4) paste into your terminal — <code>curl</code>/<code>wget</code> saves each
+                    <code>.fastq.gz</code> directly. Prefer retries and logging? Use
+                    <code>fastq-dl</code> instead, one run per line:
+                    <code>while read acc; do fastq-dl --accession "$acc" --provider SRA --outdir fastqs; done &lt; saurus_vfdb_sra_runs.txt</code></li>
+            </ul>
+
             <h3>Full data download</h3>
             <p>
                 For the complete per-genome presence matrix in long format
                 (<code>accession | gene | num_hits | identities</code>):
-                <a href="data/vfdb_all.tsv" download>vfdb_all.tsv</a>
+                <a href="../data/vfdb_all.tsv.gz" download>vfdb_all.tsv.gz</a>
             </p>
 
             <h3>Cite</h3>
@@ -546,6 +578,8 @@ tbody tr:hover td { background: #f8fafc; }
           <li><a href="https://github.com/bbeckley-hub/staphscope-typing-tool">StaphScope</a> — HPC typing pipeline</li>
           <li><a href="https://github.com/bbeckley-hub/argus-cli">ARGUS-CLI</a> — ESKAPEE-wide accessions</li>
           <li><a href="https://github.com/bbeckley-hub/EcoliTyper">EcoliTyper</a> · <a href="https://github.com/bbeckley-hub/acinetoscope">AcinetoScope</a></li>
+          <li><a href="https://github.com/bbeckley-hub/saurus-fsspec">saurus-fsspec</a> — stream the SAURUS database into pandas</li>
+          <li><a href="https://github.com/bbeckley-hub/Kleboscope">Kleboscope</a> — <em>K. pneumoniae</em> · <a href="https://github.com/bbeckley-hub/pseudoscope">PseudoScope</a> — <em>P. aeruginosa</em></li>
         </ul>
       </div>
       <div class="sf-col">
@@ -575,7 +609,7 @@ tbody tr:hover td { background: #f8fafc; }
     <div class="sf-band"><strong>Funding</strong> — SAURUS is an independent, unfunded project, developed and maintained by a single author.</div>
     <div class="sf-bottom">
       <span class="sf-legal">© 2026 Brown Beckley · <a href="https://github.com/bbeckley-hub/saurus/blob/main/LICENSE">MIT License</a></span>
-      <span class="sf-legal">Data bundle v1.1.0 · Updated Updated 2026-11-28 16:07</span>
+      <span class="sf-legal">Data bundle v1.1.0 · Updated 2026-12-10 13:11</span>
       <span class="sf-legal">Web figures may differ slightly from the shipped data bundle.</span>
     </div>
   </div>
@@ -588,6 +622,14 @@ const SAMPLE_INDEX_URL = "data/vfdb_samples.json";
 const ACCENT = "#e11d48";
 const DB_KEY = "vfdb";
 const MAX_GENES = 5;
+
+const NCBI_URLS = {
+    accession:  'https://www.ncbi.nlm.nih.gov/datasets/genome/',
+    biosample:  'https://www.ncbi.nlm.nih.gov/biosample/',
+    bioproject: 'https://www.ncbi.nlm.nih.gov/bioproject/',
+    sra:        'https://www.ncbi.nlm.nih.gov/sra/',
+    wgs:        'https://www.ncbi.nlm.nih.gov/nuccore/'
+};
 
 // ---------- state ----------
 let sampleIndex = null;    // { genes: [...], samples: {...} }
@@ -650,8 +692,8 @@ async function ensureIndex() {
                 help.innerHTML =
                     '<strong>⚠️ Browser blocked the data fetch</strong><br>' +
                     'Serve the folder over HTTP, not <code>file://</code>:<br>' +
-                    '<code style="display:inline-block;margin-top:6px;padding:3px 8px;background:#fff;border-radius:3px;font-family:monospace;">cd ~/saurus/merged &amp;&amp; python3 -m http.server 8000</code><br>' +
-                    'Then open <code>http://localhost:8000/amr.html</code>';
+                    '<code style="display:inline-block;margin-top:6px;padding:3px 8px;background:#fff;border-radius:3px;font-family:monospace;">cd ~/saurus/docs &amp;&amp; python3 -m http.server 8000</code><br>' +
+                    'Then open <code>http://localhost:8000/pages/amr.html</code>';
                 parent.appendChild(help);
             }
         } finally {
@@ -787,6 +829,7 @@ function runSearch() {
                 country: Array.isArray(rec) ? '—' : (rec.c || '—'),
                 source:  Array.isArray(rec) ? '—' : (rec.s || '—'),
                 year:    Array.isArray(rec) ? '—' : (rec.y || '—'),
+                sra:     Array.isArray(rec) ? '' : (rec.r || ''),
             });
         }
     }
@@ -854,7 +897,8 @@ function renderResults() {
     const slice = results.slice(start, start + pageSize);
 
     const rowsHtml = slice.map(r => {
-        let cells = '<td class="accession-cell">' + esc(r.accession) + '</td>';
+        let cells = '<td class="accession-cell"><a class="acc-link" target="_blank" rel="noopener" href="'
+            + NCBI_URLS.accession + encodeURIComponent(r.accession) + '">' + esc(r.accession) + '</a></td>';
         for (const ok of r.okFlags) {
             cells += '<td class="' + (ok ? 'match-yes' : 'match-no') + '">' +
                 (ok ? '✓' : '·') + '</td>';
@@ -928,6 +972,13 @@ document.querySelectorAll('.export-btn').forEach(btn => {
         if (fmt === 'accessions') {
             const txt = results.map(r => r.accession).join('\n');
             download(base + '_accessions.txt', txt, 'text/plain');
+            return;
+        }
+        if (fmt === 'sra') {
+            const runs = [...new Set(results.flatMap(r =>
+                String(r.sra || '').split(/[;,\s]+/).map(s => s.trim())
+                    .filter(s => s && s !== 'NA')))].sort();
+            download(base + '_sra_runs.txt', runs.join('\n') + '\n', 'text/plain');
             return;
         }
 

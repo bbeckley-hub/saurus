@@ -266,6 +266,18 @@ tbody tr.selected td { background: #d1fae5 !important; }
     background: #e0f2fe; color: #0369a1;
     font-weight: 600; font-size: 0.85em;
 }
+.acc-link {
+    color: var(--navy); text-decoration: none;
+    border-bottom: 1px dotted #94a3b8; font-weight: 700;
+    font-family: 'SF Mono', Monaco, monospace; font-size: 0.9em;
+}
+.acc-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.ext-link {
+    color: #1e40af; text-decoration: none;
+    border-bottom: 1px dotted #94a3b8;
+    font-family: 'SF Mono', Monaco, monospace; font-size: 0.88em;
+}
+.ext-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .cc-na { color: #94a3b8; font-style: italic; font-size: 0.9em; }
 .status-success { color: #15803d; font-weight: 600; }
 .status-failed { color: #b91c1c; font-weight: 600; }
@@ -392,6 +404,23 @@ tbody tr.selected td { background: #d1fae5 !important; }
                     and CheckM QC metrics.</li>
                 <li>Every export (TSV, CSV, JSON, accessions, SRA runs…) follows your
                     current filters and selection.</li>
+                <li><strong>Downloading genomes (bioinformaticians):</strong> every
+                    <em>Accession</em> cell is a clickable link to that genome's record at NCBI
+                    (BioSample, BioProject, WGS and SRA cells link out too — toggle them on in
+                    <strong>⚙ Columns</strong>). To batch-download assemblies: export with
+                    <strong>🧬 Accessions</strong>, then run
+                    <code>datasets download genome accession --inputfile accessions.txt</code>
+                    from the NCBI Datasets command-line tools.</li>
+                <li><strong>Downloading raw reads — no tools to install:</strong>
+                    (1) export <strong>📥 SRA Runs</strong> (or click any SRA run cell in the table);
+                    (2) open <a href="https://sra-explorer.info/" target="_blank" rel="noopener">SRA Explorer</a>
+                    and paste the run accession(s) (SRR…) into the search box, then
+                    <em>Add to collection</em>;
+                    (3) click <em>Bash script for downloading FastQ</em> and copy it;
+                    (4) paste into your terminal — <code>curl</code>/<code>wget</code> saves each
+                    <code>.fastq.gz</code> directly. Prefer retries and logging? Use
+                    <code>fastq-dl</code> instead, one run per line:
+                    <code>while read acc; do fastq-dl --accession "$acc" --provider SRA --outdir fastqs; done &lt; saurus_spa_sra_runs.txt</code></li>
             </ul>
         </div>
     </details>
@@ -557,6 +586,8 @@ tbody tr.selected td { background: #d1fae5 !important; }
           <li><a href="https://github.com/bbeckley-hub/staphscope-typing-tool">StaphScope</a> — HPC typing pipeline</li>
           <li><a href="https://github.com/bbeckley-hub/argus-cli">ARGUS-CLI</a> — ESKAPEE-wide accessions</li>
           <li><a href="https://github.com/bbeckley-hub/EcoliTyper">EcoliTyper</a> · <a href="https://github.com/bbeckley-hub/acinetoscope">AcinetoScope</a></li>
+          <li><a href="https://github.com/bbeckley-hub/saurus-fsspec">saurus-fsspec</a> — stream the SAURUS database into pandas</li>
+          <li><a href="https://github.com/bbeckley-hub/Kleboscope">Kleboscope</a> — <em>K. pneumoniae</em> · <a href="https://github.com/bbeckley-hub/pseudoscope">PseudoScope</a> — <em>P. aeruginosa</em></li>
         </ul>
       </div>
       <div class="sf-col">
@@ -605,6 +636,20 @@ const SPA_EXACT_COLUMN = 'spa_Type_display';
 
 const COL_TYPE = {};
 COLUMNS.forEach(c => { COL_TYPE[c[0]] = c[2] || 'string'; });
+
+const NCBI_URLS = {
+    accession:  'https://www.ncbi.nlm.nih.gov/datasets/genome/',
+    biosample:  'https://www.ncbi.nlm.nih.gov/biosample/',
+    bioproject: 'https://www.ncbi.nlm.nih.gov/bioproject/',
+    sra:        'https://www.ncbi.nlm.nih.gov/sra/',
+    wgs:        'https://www.ncbi.nlm.nih.gov/nuccore/'
+};
+function ncbiLink(v, base) {
+    if (!v || v === 'NA' || v.toLowerCase() === 'na' || v === '—')
+        return '<span class="cc-na">—</span>';
+    return '<a class="ext-link" target="_blank" rel="noopener" href="'
+        + (base || NCBI_URLS.sra) + encodeURIComponent(v) + '">' + esc(v) + '</a>';
+}
 
 let STATS = {};
 let ALL_GENOMES = [];
@@ -888,6 +933,21 @@ function updateSelectAll() {
 
 function formatCell(key, val) {
     const v = val ?? '';
+    if (key === 'accession') {
+        if (!v) return '<span class="cc-na">—</span>';
+        return '<a class="acc-link" target="_blank" rel="noopener" href="'
+            + NCBI_URLS.accession + encodeURIComponent(v) + '">' + esc(v) + '</a>';
+    }
+    if (key === 'biosample')  return ncbiLink(v, NCBI_URLS.biosample);
+    if (key === 'bioproject') return ncbiLink(v, NCBI_URLS.bioproject);
+    if (key === 'sra_experiment') return ncbiLink(v, NCBI_URLS.sra);
+    if (key === 'sra_run') {
+        const runs = String(v).split(/[;,\s]+/).map(s => s.trim())
+            .filter(s => s && s !== 'NA');
+        if (!runs.length) return '<span class="cc-na">—</span>';
+        return runs.map(r => ncbiLink(r, NCBI_URLS.sra)).join(' ');
+    }
+    if (key === 'wgs_accession') return ncbiLink(v, NCBI_URLS.wgs);
     if (key === 'spa_Type_display') {
         if (v === 'Not Assigned') return '<span class="spa-na">Not Assigned</span>';
         if (v === 'Novel spa type') return '<span class="spa-novel-pill" title="Repeat pattern typed but not registered in the spa database — raw pattern in the Repeat Pattern column">Novel</span>';

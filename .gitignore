@@ -36,3 +36,5 @@ STUDIES.md
 
 Supplementary/
 HPC_scripts/
+block_a_inspect.sh
+make_fix_docx.py
